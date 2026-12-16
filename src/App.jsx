@@ -1,22 +1,30 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import "./App.css";
 
-// ---- Mock data (replace with FastAPI calls later) ----
-const SEED = [
-  { id: 1001, name: "Aline uwase", email: "aline.uwase@school.rw", course: "Computer Science", year: "Year 2", phone: "+250 788 123 456", status: "Active" },
-  { id: 1002, name: "Jean Claude Habimana", email: "jc.habimana@school.rw", course: "Software Engineering", year: "Year 3", phone: "+250 788 234 567", status: "Active" },
-  { id: 1003, name: "Grace Mukamana", email: "grace.m@school.rw", course: "Data Science", year: "Year 1", phone: "+250 788 345 678", status: "Active" },
-  { id: 1004, name: "Eric Niyonzima", email: "eric.n@school.rw", course: "Information Systems", year: "Year 4", phone: "+250 788 456 789", status: "Inactive" },
-  { id: 1005, name: "Sandra Ingabire", email: "sandra.i@school.rw", course: "Computer Science", year: "Year 1", phone: "+250 788 567 890", status: "Active" },
-  { id: 1006, name: "David Mugisha", email: "david.m@school.rw", course: "Cybersecurity", year: "Year 3", phone: "+250 788 678 901", status: "Active" },
-];
+const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const COURSES = ["Computer Science", "Software Engineering", "Data Science", "Information Systems", "Cybersecurity"];
 const YEARS = ["Year 1", "Year 2", "Year 3", "Year 4"];
 
 const initials = (name) =>
   name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-// ---- Reusable modal ----
+// Sends a request to the backend and returns the JSON answer.
+// If the backend replies with an error, it throws that message.
+async function api(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(API + path, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch {
+    throw new Error("Cannot reach the server. Is the backend running?");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+
 function Modal({ children, onClose }) {
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -26,33 +34,34 @@ function Modal({ children, onClose }) {
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true">
-        {children}
-      </div>
+      <div className="modal" role="dialog" aria-modal="true">{children}</div>
     </div>
   );
 }
 
-// ---- Create / Update form ----
 function StudentForm({ student, onSave, onClose }) {
   const [form, setForm] = useState(
     student || { name: "", email: "", phone: "", course: COURSES[0], year: YEARS[0], status: "Active" }
   );
   const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
-  const submit = () => {
+  const submit = async () => {
     const err = {};
     if (!form.name.trim()) err.name = "Name is required";
     if (!/^\S+@\S+\.\S+$/.test(form.email)) err.email = "Enter a valid email";
     setErrors(err);
-    if (!Object.keys(err).length) onSave(form);
+    if (Object.keys(err).length) return;
+    setSaving(true);
+    await onSave(form);
+    setSaving(false);
   };
 
   const Input = ({ label, name, type = "text" }) => (
     <div className="field">
       <label>{label}</label>
-      <input type={type} value={form[name]} onChange={set(name)} />
+      <input type={type} value={form[name] ?? ""} onChange={set(name)} />
       {errors[name] && <div className="err">{errors[name]}</div>}
     </div>
   );
@@ -79,68 +88,99 @@ function StudentForm({ student, onSave, onClose }) {
       {Select({ label: "Status", name: "status", options: ["Active", "Inactive"] })}
       <div className="mact">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn primary" onClick={submit}>
-          {student ? "Save changes" : "Create student"}
+        <button className="btn primary" onClick={submit} disabled={saving}>
+          {saving ? "Saving…" : student ? "Save changes" : "Create student"}
         </button>
       </div>
     </Modal>
   );
 }
 
-// ---- Main page ----
 export default function App() {
-  const [students, setStudents] = useState(SEED);
-  const [input, setInput] = useState("");   // what the user is typing
-  const [query, setQuery] = useState("");   // applied when Search is clicked
-  const [modal, setModal] = useState(null); // { type: "form" | "view" | "delete", student? }
-  const [toast, setToast] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [students, setStudents] = useState([]); // all students (for the stat cards)
+  const [results, setResults] = useState([]);   // what the table shows
+  const [input, setInput] = useState("");       // text in the search box
+  const [query, setQuery] = useState("");       // search that was applied
+  const [modal, setModal] = useState(null);
+  const [toast, setToast] = useState(null);     // { msg, bad }
+  const [loading, setLoading] = useState(true);
+  const [serverError, setServerError] = useState("");
 
-  const say = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 2200);
+  const say = (msg, bad = false) => {
+    setToast({ msg, bad });
+    setTimeout(() => setToast(null), 2600);
   };
   const close = () => setModal(null);
 
-  // SEARCH
-  const visible = useMemo(() => {
-    const s = query.trim().toLowerCase();
-    if (!s) return students;
-    return students.filter((x) =>
-      [x.name, x.email, x.course, String(x.id)].some((v) => v.toLowerCase().includes(s))
-    );
-  }, [students, query]);
+  // READ + SEARCH: loads all students, and the search results if a search is active
+    const latest = useRef(0); // remembers which request is the newest
 
-  // CREATE   -> later: POST /students
-  const createStudent = (data) => {
-    const id = Math.max(1000, ...students.map((x) => x.id)) + 1;
-    setStudents([...students, { ...data, id }]);
-    close();
-    say("Student created");
-  };
-
-  // UPDATE   -> later: PUT /students/{id}
-  const updateStudent = (data) => {
-    setStudents(students.map((x) => (x.id === data.id ? data : x)));
-    close();
-    say("Student updated");
-  };
-
-  // DELETE   -> later: DELETE /students/{id}
-  const deleteStudent = (id) => {
-    setStudents(students.filter((x) => x.id !== id));
-    close();
-    say("Student deleted");
-  };
-
-  // READ     -> later: GET /students
-  const readStudents = () => {
+  const load = async (q = query) => {
+    const id = ++latest.current;
     setLoading(true);
-    setTimeout(() => {
-      setStudents((prev) => prev.slice());
-      setLoading(false);
-      say(`Loaded ${students.length} records`);
-    }, 500);
+    try {
+      const all = await api("/api/students");
+      const found = q ? await api(`/api/students?search=${encodeURIComponent(q)}`) : all;
+      if (id !== latest.current) return; // a newer request exists, ignore this one
+      setStudents(all);
+      setResults(found);
+      setServerError("");
+    } catch (e) {
+      if (id === latest.current) setServerError(e.message);
+    }
+    if (id === latest.current) setLoading(false);
+  };
+
+    // Live search: runs 300 ms after the user stops typing (also loads the list on first open)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQuery(input.trim());
+      load(input.trim());
+    }, 300);
+    return () => clearTimeout(t);
+  }, [input]);
+
+  const runSearch = () => {
+    setQuery(input.trim());
+    load(input.trim());
+  };
+
+  const readAll = async () => {
+    setInput("");
+    setQuery("");
+    await load("");
+    say("Records refreshed");
+  };
+
+  // VIEW one student
+  const viewStudent = async (s) => {
+    try {
+      setModal({ type: "view", student: await api(`/api/students/${s.id}`) });
+    } catch (e) { say(e.message, true); }
+  };
+
+  // CREATE
+  const createStudent = async (data) => {
+    try {
+      await api("/api/students", { method: "POST", body: JSON.stringify(data) });
+      close(); await load(); say("Student created");
+    } catch (e) { say(e.message, true); }
+  };
+
+  // UPDATE
+  const updateStudent = async (data) => {
+    try {
+      await api(`/api/students/${data.id}`, { method: "PUT", body: JSON.stringify(data) });
+      close(); await load(); say("Student updated");
+    } catch (e) { say(e.message, true); }
+  };
+
+  // DELETE
+  const deleteStudent = async (id) => {
+    try {
+      await api(`/api/students/${id}`, { method: "DELETE" });
+      close(); await load(); say("Student deleted");
+    } catch (e) { say(e.message, true); }
   };
 
   const active = students.filter((x) => x.status === "Active").length;
@@ -155,11 +195,7 @@ export default function App() {
     <div>
       <header>
         <div className="wrap head">
-          <img
-  className="logo-img"
-  src={import.meta.env.BASE_URL + "sms.png"}
-  alt="Logo"
-/>
+          <img className="logo-img" src={import.meta.env.BASE_URL + "nr-logo.png"} alt="Logo" />
           <div>
             <h1>Student Management System</h1>
             <p>Manage student records in one place</p>
@@ -169,6 +205,12 @@ export default function App() {
 
       <main>
         <div className="wrap">
+          {serverError && (
+            <div className="banner">
+              {serverError} <button className="btn sm ghost" onClick={() => load()}>Try again</button>
+            </div>
+          )}
+
           <div className="stats">
             {stats.map(([label, value]) => (
               <div className="stat" key={label}>
@@ -186,11 +228,11 @@ export default function App() {
                   aria-label="Search students"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && setQuery(input)}
+                  onKeyDown={(e) => e.key === "Enter" && runSearch()}
                 />
-                <button className="btn primary" onClick={() => setQuery(input)}>Search</button>
+                <button className="btn primary" onClick={runSearch}>Search</button>
               </div>
-              <button className="btn ghost" onClick={readStudents} disabled={loading}>
+              <button className="btn ghost" onClick={readAll} disabled={loading}>
                 {loading ? "Loading…" : "Read / Refresh"}
               </button>
               <button className="btn primary" onClick={() => setModal({ type: "form" })}>
@@ -199,7 +241,7 @@ export default function App() {
             </div>
 
             <div className="tablebox">
-              {visible.length ? (
+              {results.length ? (
                 <table>
                   <thead>
                     <tr>
@@ -209,16 +251,13 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visible.map((s) => (
+                    {results.map((s) => (
                       <tr key={s.id}>
                         <td>#{s.id}</td>
                         <td>
                           <div className="who">
                             <div className="av">{initials(s.name)}</div>
-                            <div>
-                              {s.name}
-                              <small>{s.email}</small>
-                            </div>
+                            <div>{s.name}<small>{s.email}</small></div>
                           </div>
                         </td>
                         <td>{s.course}</td>
@@ -226,7 +265,7 @@ export default function App() {
                         <td><span className={`badge ${s.status}`}>{s.status}</span></td>
                         <td>
                           <div className="acts">
-                            <button className="btn sm view" onClick={() => setModal({ type: "view", student: s })}>View</button>
+                            <button className="btn sm view" onClick={() => viewStudent(s)}>View</button>
                             <button className="btn sm edit" onClick={() => setModal({ type: "form", student: s })}>Update</button>
                             <button className="btn sm del" onClick={() => setModal({ type: "delete", student: s })}>Delete</button>
                           </div>
@@ -236,10 +275,12 @@ export default function App() {
                   </tbody>
                 </table>
               ) : (
-                <div className="empty">No students match your search.</div>
+                <div className="empty">
+                  {loading ? "Loading students…" : serverError ? "No data to show." : "No students match your search."}
+                </div>
               )}
             </div>
-            <div className="foot">Showing {visible.length} of {students.length} students</div>
+            <div className="foot">Showing {results.length} of {students.length} students</div>
           </div>
         </div>
       </main>
@@ -286,7 +327,7 @@ export default function App() {
       {modal?.type === "delete" && (
         <Modal onClose={close}>
           <h2>Delete student?</h2>
-          <p className="muted">This will permanently remove {modal.student.name} from the records.</p>
+          <p className="muted">This will permanently remove {modal.student.name} from the database.</p>
           <div className="mact">
             <button className="btn ghost" onClick={close}>Cancel</button>
             <button className="btn danger" onClick={() => deleteStudent(modal.student.id)}>Yes, delete</button>
@@ -294,7 +335,7 @@ export default function App() {
         </Modal>
       )}
 
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className={`toast ${toast.bad ? "bad" : ""}`} role="status">{toast.msg}</div>}
     </div>
   );
 }

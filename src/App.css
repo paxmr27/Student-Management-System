@@ -43,7 +43,6 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
   line-height: 1.5;
 }
 
@@ -53,7 +52,7 @@ header { background: var(--primary); color: #fff; padding: 18px 24px; }
 header .wrap.head { display: flex; align-items: center; gap: 12px; padding: 0; }
 header h1 { font-size: 20px; margin: 0; }
 header p { margin: 0; font-size: 13px; opacity: 0.85; }
-.logo { width: 40px; height: 40px; border-radius: 10px; background: rgba(255,255,255,.18); display: grid; place-items: center; font-size: 22px; }
+.logo-img { width: 44px; height: 44px; object-fit: contain; border-radius: 10px; background: #fff; padding: 4px; flex: none; }
 main { padding: 24px 0 40px; }
 
 /* Stats */
@@ -91,7 +90,7 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 .tablebox { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; min-width: 720px; }
 th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 12px 16px; background: var(--primary-soft); }
-td { padding: 12px 16px; border-top: 1px solid var(--border); font-size: 14px; }
+td { padding: 12px 16px; border-top: 1px solid var(--border); font-size: 14px; text-align: left; }
 tr:hover td { background: var(--primary-soft); }
 .who { display: flex; align-items: center; gap: 10px; }
 .who small { display: block; color: var(--muted); }
@@ -106,7 +105,7 @@ tr:hover td { background: var(--primary-soft); }
 
 /* Modal */
 .overlay { position: fixed; inset: 0; background: rgba(10,25,50,.55); display: grid; place-items: center; padding: 16px; z-index: 20; }
-.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 460px; padding: 24px; max-height: 92vh; overflow: auto; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 460px; padding: 24px; max-height: 92vh; overflow: auto; text-align: left; }
 .modal h2 { margin: 0 0 16px; font-size: 18px; }
 .field { margin-bottom: 12px; }
 .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
@@ -118,13 +117,7 @@ tr:hover td { background: var(--primary-soft); }
 .detail dd { margin: 0; font-weight: 600; }
 .muted { color: var(--muted); }
 
-/* Toast */
+/* Error banner + toast */
+.banner { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 8px; font-size: 14px; z-index: 30; }
-.logo-img {
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
-  border-radius: 10px;
-  background: #fff;
-  padding: 4px;
-}
+.toast.bad { background: var(--danger); color: #fff; }
