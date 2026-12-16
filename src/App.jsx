@@ -3,7 +3,7 @@ import "./App.css";
 
 // ---- Mock data (replace with FastAPI calls later) ----
 const SEED = [
-  { id: 1001, name: "Aline Uwase", email: "aline.uwase@school.rw", course: "Computer Science", year: "Year 2", phone: "+250 788 123 456", status: "Active" },
+  { id: 1001, name: "Aline uwase", email: "aline.uwase@school.rw", course: "Computer Science", year: "Year 2", phone: "+250 788 123 456", status: "Active" },
   { id: 1002, name: "Jean Claude Habimana", email: "jc.habimana@school.rw", course: "Software Engineering", year: "Year 3", phone: "+250 788 234 567", status: "Active" },
   { id: 1003, name: "Grace Mukamana", email: "grace.m@school.rw", course: "Data Science", year: "Year 1", phone: "+250 788 345 678", status: "Active" },
   { id: 1004, name: "Eric Niyonzima", email: "eric.n@school.rw", course: "Information Systems", year: "Year 4", phone: "+250 788 456 789", status: "Inactive" },
