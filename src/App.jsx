@@ -195,7 +195,7 @@ export default function App() {
     <div>
       <header>
         <div className="wrap head">
-          <img className="logo-img" src={import.meta.env.BASE_URL + "nr-logo.png"} alt="Logo" />
+          <img className="logo-img" src={import.meta.env.BASE_URL + "sms.png"} alt="Logo" />
           <div>
             <h1>Student Management System</h1>
             <p>Manage student records in one place</p>
