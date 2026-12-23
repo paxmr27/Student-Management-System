@@ -16,7 +16,11 @@ const isStrong = (p) => RULES.every(([, test]) => test(p));
 // Email links open /verify-email?token=... and /reset-password?token=...
 const TOKEN = new URLSearchParams(window.location.search).get("token") || "";
 const PATH = window.location.pathname;
-const START = PATH === "/verify-email" ? "verify" : PATH === "/reset-password" ? "reset" : PATH === "/forgot-password" ? "forgot" : "login";
+const START =
+  PATH === "/verify-email" ? "verify" :
+  PATH === "/reset-password" ? "reset" :
+  PATH === "/forgot-password" ? "forgot" : "login";
+
 const ENDPOINT = { login: "login", register: "register", forgot: "forgot-password", reset: "reset-password" };
 const goHome = () => window.history.replaceState(null, "", "/");
 
@@ -58,7 +62,7 @@ export default function Login({ onLogin }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [unverified, setUnverified] = useState(false);
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const set = (k) => (e) => setF((prev) => ({ ...prev, [k]: e.target.value }));
 
   const go = (v) => { setView(v); setError(""); setNotice(""); setUnverified(false); };
 
@@ -90,13 +94,13 @@ export default function Login({ onLogin }) {
       });
       if (view === "login") return onLogin(data.user);
       setNotice(data.message || "Done.");
-      setF({ ...f, password: "" });
+      setF((prev) => ({ ...prev, password: "" }));
       if (view === "reset") goHome();
       if (view === "reset" || view === "register") setView("login");
     } catch (err) {
       setError(err.message);
       if (err.data?.needsVerification) setUnverified(true);
-      if (view === "login") setF({ ...f, password: "" });
+      if (view === "login") setF((prev) => ({ ...prev, password: "" }));
     }
     setBusy(false);
   };
