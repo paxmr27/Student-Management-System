@@ -1,29 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import "./App.css";
+import { api } from "./authApi";
+import Login from "./Login";
+import AdminUsers from "./AdminUsers";
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 const COURSES = ["Computer Science", "Software Engineering", "Data Science", "Information Systems", "Cybersecurity"];
 const YEARS = ["Year 1", "Year 2", "Year 3", "Year 4"];
 
 const initials = (name) =>
   name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-
-// Sends a request to the backend and returns the JSON answer.
-// If the backend replies with an error, it throws that message.
-async function api(path, options = {}) {
-  let res;
-  try {
-    res = await fetch(API + path, {
-      headers: { "Content-Type": "application/json" },
-      ...options,
-    });
-  } catch {
-    throw new Error("Cannot reach the server. Is the backend running?");
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Something went wrong");
-  return data;
-}
 
 function Modal({ children, onClose }) {
   useEffect(() => {
@@ -39,7 +24,8 @@ function Modal({ children, onClose }) {
   );
 }
 
-function StudentForm({ student, onSave, onClose }) {
+// lockEmail: Teachers can edit a student but not change the email
+function StudentForm({ student, onSave, onClose, lockEmail }) {
   const [form, setForm] = useState(
     student || { name: "", email: "", phone: "", course: COURSES[0], year: YEARS[0], status: "Active" }
   );
@@ -58,10 +44,10 @@ function StudentForm({ student, onSave, onClose }) {
     setSaving(false);
   };
 
-  const Input = ({ label, name, type = "text" }) => (
+  const Input = ({ label, name, type = "text", readOnly = false }) => (
     <div className="field">
-      <label>{label}</label>
-      <input type={type} value={form[name] ?? ""} onChange={set(name)} />
+      <label>{label}{readOnly ? " (only an Admin can change this)" : ""}</label>
+      <input type={type} value={form[name] ?? ""} onChange={set(name)} readOnly={readOnly} style={readOnly ? { opacity: 0.6 } : undefined} />
       {errors[name] && <div className="err">{errors[name]}</div>}
     </div>
   );
@@ -79,7 +65,7 @@ function StudentForm({ student, onSave, onClose }) {
     <Modal onClose={onClose}>
       <h2>{student ? "Update Student" : "Add New Student"}</h2>
       {Input({ label: "Full name", name: "name" })}
-      {Input({ label: "Email", name: "email", type: "email" })}
+      {Input({ label: "Email", name: "email", type: "email", readOnly: lockEmail && !!student })}
       {Input({ label: "Phone", name: "phone" })}
       <div className="row2">
         {Select({ label: "Course", name: "course", options: COURSES })}
@@ -96,7 +82,16 @@ function StudentForm({ student, onSave, onClose }) {
   );
 }
 
-export default function App() {
+// ------------------------------------------------------------------
+// The dashboard (only shown after signing in)
+// ------------------------------------------------------------------
+function Dashboard({ user, onLogout, onUsers }) {
+  // What each role may do (the server enforces the same rules)
+  const isAdmin = user.role === "Admin";
+  const isStudent = user.role === "Student";
+  const canEdit = !isStudent;   // Admin and Teacher: create + update
+  const canDelete = isAdmin;    // Admin only
+
   const [students, setStudents] = useState([]); // all students (for the stat cards)
   const [results, setResults] = useState([]);   // what the table shows
   const [input, setInput] = useState("");       // text in the search box
@@ -112,8 +107,8 @@ export default function App() {
   };
   const close = () => setModal(null);
 
-  // READ + SEARCH: loads all students, and the search results if a search is active
-    const latest = useRef(0); // remembers which request is the newest
+  // READ + SEARCH
+  const latest = useRef(0); // remembers which request is the newest
 
   const load = async (q = query) => {
     const id = ++latest.current;
@@ -131,7 +126,7 @@ export default function App() {
     if (id === latest.current) setLoading(false);
   };
 
-    // Live search: runs 300 ms after the user stops typing (also loads the list on first open)
+  // Live search: runs 300 ms after the user stops typing (also loads the list on first open)
   useEffect(() => {
     const t = setTimeout(() => {
       setQuery(input.trim());
@@ -195,10 +190,30 @@ export default function App() {
     <div>
       <header>
         <div className="wrap head">
-          <img className="logo-img" src={import.meta.env.BASE_URL + "sms.png"} alt="Logo" />
+          <img className="logo-img" src={import.meta.env.BASE_URL + "nr-logo.png"} alt="Logo" />
           <div>
             <h1>Student Management System</h1>
             <p>Manage student records in one place</p>
+          </div>
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <span style={{ fontSize: 13 }}>{user.name} · {user.role}</span>
+            {isStudent && <span className="badge Inactive">View only</span>}
+            {isAdmin && (
+              <button
+                className="btn sm"
+                style={{ background: "#fff", color: "#1d4ed8", border: "1px solid #fff" }}
+                onClick={onUsers}
+              >
+                Manage users
+              </button>
+            )}
+            <button
+              className="btn sm"
+              style={{ background: "transparent", color: "#fff", border: "1px solid #fff" }}
+              onClick={onLogout}
+            >
+              Sign out
+            </button>
           </div>
         </div>
       </header>
@@ -224,7 +239,7 @@ export default function App() {
             <div className="toolbar">
               <div className="search">
                 <input
-                  placeholder="Search by name, email, course or ID…"
+                  placeholder={isStudent ? "Search by name, course or ID…" : "Search by name, email, course or ID…"}
                   aria-label="Search students"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -235,9 +250,11 @@ export default function App() {
               <button className="btn ghost" onClick={readAll} disabled={loading}>
                 {loading ? "Loading…" : "Read / Refresh"}
               </button>
-              <button className="btn primary" onClick={() => setModal({ type: "form" })}>
-                + Create Student
-              </button>
+              {canEdit && (
+                <button className="btn primary" onClick={() => setModal({ type: "form" })}>
+                  + Create Student
+                </button>
+              )}
             </div>
 
             <div className="tablebox">
@@ -257,7 +274,7 @@ export default function App() {
                         <td>
                           <div className="who">
                             <div className="av">{initials(s.name)}</div>
-                            <div>{s.name}<small>{s.email}</small></div>
+                            <div>{s.name}{s.email && <small>{s.email}</small>}</div>
                           </div>
                         </td>
                         <td>{s.course}</td>
@@ -266,8 +283,12 @@ export default function App() {
                         <td>
                           <div className="acts">
                             <button className="btn sm view" onClick={() => viewStudent(s)}>View</button>
-                            <button className="btn sm edit" onClick={() => setModal({ type: "form", student: s })}>Update</button>
-                            <button className="btn sm del" onClick={() => setModal({ type: "delete", student: s })}>Delete</button>
+                            {canEdit && (
+                              <button className="btn sm edit" onClick={() => setModal({ type: "form", student: s })}>Update</button>
+                            )}
+                            {canDelete && (
+                              <button className="btn sm del" onClick={() => setModal({ type: "delete", student: s })}>Delete</button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -285,11 +306,12 @@ export default function App() {
         </div>
       </main>
 
-      {modal?.type === "form" && (
+      {modal?.type === "form" && canEdit && (
         <StudentForm
           student={modal.student}
           onSave={modal.student ? updateStudent : createStudent}
           onClose={close}
+          lockEmail={user.role === "Teacher"}
         />
       )}
 
@@ -310,21 +332,25 @@ export default function App() {
               ["Course", modal.student.course],
               ["Year", modal.student.year],
               ["Status", modal.student.status],
-            ].map(([k, v]) => (
-              <div key={k} style={{ display: "contents" }}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
+            ]
+              .filter(([k]) => !(isStudent && (k === "Email" || k === "Phone")))
+              .map(([k, v]) => (
+                <div key={k} style={{ display: "contents" }}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
           </dl>
           <div className="mact">
             <button className="btn ghost" onClick={close}>Close</button>
-            <button className="btn primary" onClick={() => setModal({ type: "form", student: modal.student })}>Update</button>
+            {canEdit && (
+              <button className="btn primary" onClick={() => setModal({ type: "form", student: modal.student })}>Update</button>
+            )}
           </div>
         </Modal>
       )}
 
-      {modal?.type === "delete" && (
+      {modal?.type === "delete" && canDelete && (
         <Modal onClose={close}>
           <h2>Delete student?</h2>
           <p className="muted">This will permanently remove {modal.student.name} from the database.</p>
@@ -338,4 +364,37 @@ export default function App() {
       {toast && <div className={`toast ${toast.bad ? "bad" : ""}`} role="status">{toast.msg}</div>}
     </div>
   );
+}
+
+// ------------------------------------------------------------------
+// The app: shows the login page until the backend confirms a session
+// ------------------------------------------------------------------
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(true);
+  const [page, setPage] = useState("students");
+
+  useEffect(() => {
+    api("/api/auth/me")
+      .then((d) => setUser(d.user))
+      .catch(() => {})
+      .finally(() => setChecking(false));
+
+    const out = () => setUser(null); // the session expired while using the dashboard
+    window.addEventListener("sms-unauthorized", out);
+    return () => window.removeEventListener("sms-unauthorized", out);
+  }, []);
+
+  const logout = async () => {
+    try { await api("/api/auth/logout", { method: "POST" }); } catch { /* ignore */ }
+    setUser(null);
+    setPage("students");
+  };
+
+  if (checking) return <div className="empty">Loading…</div>;
+  if (!user) return <Login onLogin={setUser} />;
+  if (page === "users" && user.role === "Admin") {
+    return <AdminUsers user={user} onBack={() => setPage("students")} onLogout={logout} />;
+  }
+  return <Dashboard user={user} onLogout={logout} onUsers={() => setPage("users")} />;
 }

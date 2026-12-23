@@ -121,3 +121,7 @@ tr:hover td { background: var(--primary-soft); }
 .banner { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 8px; font-size: 14px; z-index: 30; }
 .toast.bad { background: var(--danger); color: #fff; }
+.badge.Locked { background: var(--danger-soft); color: var(--danger); }
+.badge.Verified { background: var(--ok-soft); color: var(--ok); }
+.badge.Unverified { background: var(--warn-soft); color: var(--warn); }
+.acts-wrap { flex-wrap: wrap; }
